@@ -12,7 +12,7 @@ class LoggerSetup:
         self.log_file = "app.log"
         self.logger = None
 
-    def setup_logger(self, name: str = "github_rag") -> logging.Logger:
+    def setup_logger(self, name: str = "RAG") -> logging.Logger:
         if self.logger:
             return self.logger
 

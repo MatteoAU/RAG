@@ -1,19 +1,21 @@
+from typing import Optional
 from pydantic import BaseModel
 from datetime import datetime, timedelta
 import jwt
 from fastapi import Depends, HTTPException, Request, FastAPI, Form
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
-from typing import Optional
 from backend.utils.config.settings import get_settings
 from backend.utils.logger.app_logger import get_logger
 from backend.model.qdrant_client import get_qdrant_client
 from backend.model.ollama_client import get_ollama_client
 from backend.utils.logger.security_logger import log_security_event, SecurityEventType
+from backend.manager.collection_manager import CollectionManager
 
 settings = get_settings()
 logger = get_logger()
 security = HTTPBearer()
+manager = CollectionManager()
 
 class TokenRequest(BaseModel):
     username: str
@@ -98,56 +100,56 @@ async def verify_token(request: Request, credentials: HTTPAuthorizationCredentia
         log_security_event(request=request, event_type=SecurityEventType.UNAUTHORIZED_ACCESS, details="Token non valido")
         raise HTTPException(status_code=401, detail="Token non valido")
 
-import secrets  
-
-@app.post("/create-collection/")
-async def create_collection(
+@app.post("/create-vectorDB/")
+async def create_vector_db(
     request: Request,
-    collection_name: str = Form(...),
+    collection_name: Optional[str] = Form(None),  # ← OPZIONALE
     token: dict = Depends(verify_token),
 ):
-    """Crea collection con db_hash univoco + dimensione automatica."""
-    logger.info(f"Create collection '{collection_name}' by {token.get('sub')}")
+    """Crea vectorDB con nome (duplicati → errore)."""
+    if not collection_name or collection_name.strip() == "":
+        raise HTTPException(status_code=400, detail="collection_name required")
 
-    qdrant = get_qdrant_client()
-    ollama_client = get_ollama_client()
-
-    # 1. Genera db_hash univoco
-    db_hash = secrets.token_hex(8)  # 16 caratteri
-    full_collection_name = f"{db_hash}_{collection_name.lower().replace(' ', '_')}"
-
-    log_security_event(
-        request=request,
-        event_type=SecurityEventType.DATABASE_OPERATION,
-        user=token.get("sub"),
-        details=f"Creating collection '{full_collection_name}' (hash: {db_hash})",
-    )
-
-    # 2. Rileva dimensione embedding
+    collection_name = collection_name.strip()
+    
     try:
-        test_embedding = ollama_client.embed(["test"])
-        embedding_dim = len(test_embedding[0])
-        logger.info(f"Embedding dim detected: {embedding_dim}")
-    except Exception as e:
-        log_security_event(request=request, event_type=SecurityEventType.DATABASE_OPERATION, status="error", details=str(e))
-        raise HTTPException(status_code=500, detail=f"Cannot detect embedding dim: {e}")
-
-    # 3. Crea collection
-    try:
-        qdrant.create_collection(
-            collection_name=full_collection_name,
-            vectors_config={"size": embedding_dim, "distance": "Cosine"},
-        )
-        logger.info(f"Collection '{full_collection_name}' created successfully")
+        # Check se esiste già
+        existing = manager.list_collections()
+        for coll in existing:
+            if coll["display_name"] == collection_name.lower():
+                raise HTTPException(
+                    status_code=409,  # Conflict
+                    detail=f"Collection '{collection_name}' already exists (db_hash: {coll['db_hash']})"
+                )
         
-        return {
-            "message": f"Collection created successfully",
-            "db_hash": db_hash,  # ← ID univoco per il client
-            "collection_name": collection_name,
-            "full_collection_name": full_collection_name,
-            "vector_size": embedding_dim,
-            "embedding_model": settings.ollama_embedding_model,
-        }
+        # Crea
+        result = manager.create_collection(collection_name)
+        log_security_event(
+            request, 
+            SecurityEventType.DATABASE_OPERATION, 
+            token.get("sub"), 
+            details=f"Created {result['db_hash']}_{collection_name}",
+        )
+        return result
+        
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"Failed to create collection: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        logger.error(f"Create vectorDB failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/list-vectorDBs/")
+async def list_collections(request: Request, token: dict = Depends(verify_token)):
+    """Lista tutte le collections."""
+    try:
+        collections = manager.list_collections()
+        return {"collections": collections, "total": len(collections)}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.delete("/delete-vectorDB/{db_hash}")
+async def delete_collection(db_hash: str, request: Request, token: dict = Depends(verify_token)):
+    result = manager.delete_collection(db_hash)
+    log_security_event(request, SecurityEventType.DATABASE_OPERATION, token.get("sub"), details=result["message"])
+    return result
