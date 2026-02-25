@@ -2,8 +2,8 @@ from functools import lru_cache
 from typing import List
 import ollama
 from ollama import Client
-from backend.utils.config.settings import get_settings
-from backend.utils.logger.app_logger import get_logger
+from utils.config.settings import get_settings
+from utils.logger.app_logger import get_logger
 
 logger = get_logger()
 settings = get_settings()
@@ -32,36 +32,28 @@ class OllamaClient:
     # ---------- Embeddings ----------
 
     def embed(self, texts: List[str]) -> List[List[float]]:
-        """
-        Genera embedding per una lista di stringhe.
-        """
+        """Genera embedding per una lista di stringhe."""
         if not texts:
             return []
 
         logger.debug(f"Requesting embeddings for {len(texts)} texts")
 
         try:
-            response = self._client.embeddings(
-                model=self._embedding_model,
-                prompt=texts[0] if len(texts) == 1 else texts,  # singolo o batch
-            )
-            
-            # Fix: Ollama ritorna dict o lista → estrai embedding
-            if isinstance(response, dict):
-                embeddings = response["embedding"] if "embedding" in response else []
-            else:
-                embeddings = response  # diretta lista
-            
-            if not embeddings:
-                raise ValueError("Empty embedding response - check if model is pulled")
-                
-            logger.debug(f"Got embedding of length {len(embeddings)}")
-            return [embeddings] if len(texts) == 1 else [embeddings]
-            
+            embeddings = []
+            for text in texts:
+                response = self._client.embeddings(
+                    model=self._embedding_model,
+                    prompt=text,
+                )
+                embedding = response["embedding"]
+                embeddings.append(embedding)
+                logger.debug(f"Got embedding of length {len(embedding)}")
+
+            return embeddings
+
         except Exception as e:
             logger.error(f"Embedding failed: {e}")
             raise
-
 
     # ---------- Chat / LLM ----------
 
@@ -78,7 +70,7 @@ class OllamaClient:
             messages=messages,
             stream=stream,
             client=self._client,
-        )  # interfaccia analoga agli esempi ufficiali[web:71][web:79]
+        )
 
 
 @lru_cache()

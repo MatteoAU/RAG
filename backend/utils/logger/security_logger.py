@@ -1,7 +1,7 @@
 from enum import Enum
 from typing import Optional, Any
 from fastapi import Request
-from backend.utils.logger.app_logger import logger
+from utils.logger.app_logger import logger
 
 class SecurityEventType(str, Enum):
     LOGIN_SUCCESS = "login_success"

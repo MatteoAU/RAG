@@ -5,17 +5,20 @@ import jwt
 from fastapi import Depends, HTTPException, Request, FastAPI, Form
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
-from backend.utils.config.settings import get_settings
-from backend.utils.logger.app_logger import get_logger
-from backend.model.qdrant_client import get_qdrant_client
-from backend.model.ollama_client import get_ollama_client
-from backend.utils.logger.security_logger import log_security_event, SecurityEventType
-from backend.manager.collection_manager import CollectionManager
+from utils.config.settings import get_settings
+from utils.logger.app_logger import get_logger
+from model.qdrant_client import get_qdrant_client
+from model.ollama_client import get_ollama_client
+from utils.logger.security_logger import log_security_event, SecurityEventType
+from manager.collection_manager import CollectionManager
+from fastapi import UploadFile, File
+from manager.document_manager import DocumentManager
 
 settings = get_settings()
 logger = get_logger()
 security = HTTPBearer()
 manager = CollectionManager()
+document_manager = DocumentManager()
 
 class TokenRequest(BaseModel):
     username: str
@@ -147,9 +150,55 @@ async def list_collections(request: Request, token: dict = Depends(verify_token)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-
 @app.delete("/delete-vectorDB/{db_hash}")
 async def delete_collection(db_hash: str, request: Request, token: dict = Depends(verify_token)):
     result = manager.delete_collection(db_hash)
     log_security_event(request, SecurityEventType.DATABASE_OPERATION, token.get("sub"), details=result["message"])
     return result
+
+@app.post("/upload-document/")
+async def upload_document(
+    db_hash: str = Form(...),
+    file: UploadFile = File(...),
+    token: dict = Depends(verify_token),
+):
+    content = await file.read()
+    return await document_manager.upload_file(content, file.filename, db_hash)
+
+
+@app.post("/upload-zip/")
+async def upload_zip(
+    db_hash: str = Form(...),
+    file: UploadFile = File(...),
+    token: dict = Depends(verify_token),
+):
+    if not file.filename.endswith(".zip"):
+        raise HTTPException(status_code=400, detail="File deve essere .zip")
+    content = await file.read()
+    return await document_manager.upload_zip(content, db_hash)
+
+
+@app.get("/list-documents/{db_hash}")
+async def list_documents(db_hash: str, token: dict = Depends(verify_token)):
+    result = document_manager.list_documents(db_hash)
+    return {"documents": result, "total": len(result)}
+
+
+@app.delete("/delete-document/")
+async def delete_document(
+    db_hash: str = Form(...),
+    file_id: str = Form(...),
+    token: dict = Depends(verify_token),
+):
+    return document_manager.delete_document(db_hash, file_id)
+
+
+@app.put("/update-document/")
+async def update_document(
+    db_hash: str = Form(...),
+    file_id: str = Form(...),
+    file: UploadFile = File(...),
+    token: dict = Depends(verify_token),
+):
+    content = await file.read()
+    return await document_manager.update_document(db_hash, file_id, content, file.filename)

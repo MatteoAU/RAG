@@ -2,14 +2,14 @@ import logging
 import sys
 from pathlib import Path
 from logging.handlers import RotatingFileHandler
-from backend.utils.config.settings import get_settings
+from utils.config.settings import get_settings
 
 settings = get_settings()
 
 class LoggerSetup:
     def __init__(self):
         self.log_level = logging.DEBUG if settings.debug else logging.INFO
-        self.log_file = "app.log"
+        self.log_file = str(Path(__file__).parent.parent.parent / "app.log")
         self.logger = None
 
     def setup_logger(self, name: str = "RAG") -> logging.Logger:

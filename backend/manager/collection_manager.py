@@ -2,9 +2,9 @@ import secrets
 from typing import List, Dict, Any
 from qdrant_client import QdrantClient
 from qdrant_client.http.models import Distance, VectorParams
-from backend.model.qdrant_client import get_qdrant_client
-from backend.model.ollama_client import get_ollama_client
-from backend.utils.logger.app_logger import get_logger
+from model.qdrant_client import get_qdrant_client
+from model.ollama_client import get_ollama_client
+from utils.logger.app_logger import get_logger
 
 logger = get_logger()
 

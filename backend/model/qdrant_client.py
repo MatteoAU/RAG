@@ -1,7 +1,7 @@
 from functools import lru_cache
 from qdrant_client import QdrantClient
-from backend.utils.config.settings import get_settings
-from backend.utils.logger.app_logger import get_logger
+from utils.config.settings import get_settings
+from utils.logger.app_logger import get_logger
 
 logger = get_logger()
 settings = get_settings()
