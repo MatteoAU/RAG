@@ -2,11 +2,9 @@ import logging
 import sys
 from pathlib import Path
 from logging.handlers import RotatingFileHandler
-
-from utils.config.settings import get_settings
+from backend.utils.config.settings import get_settings
 
 settings = get_settings()
-
 
 class LoggerSetup:
     def __init__(self):
