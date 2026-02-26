@@ -13,12 +13,14 @@ from utils.logger.security_logger import log_security_event, SecurityEventType
 from manager.collection_manager import CollectionManager
 from fastapi import UploadFile, File
 from manager.document_manager import DocumentManager
+from manager.query_manager import QueryManager
 
 settings = get_settings()
 logger = get_logger()
 security = HTTPBearer()
 manager = CollectionManager()
 document_manager = DocumentManager()
+query_manager = QueryManager()
 
 class TokenRequest(BaseModel):
     username: str
@@ -202,3 +204,22 @@ async def update_document(
 ):
     content = await file.read()
     return await document_manager.update_document(db_hash, file_id, content, file.filename)
+
+@app.post("/query/")
+async def query_collection(
+    db_hash: str = Form(...),
+    question: str = Form(...),
+    token: dict = Depends(verify_token),
+):
+    """RAG query su una collection."""
+    if not question.strip():
+        raise HTTPException(status_code=400, detail="question required")
+
+    try:
+        result = await query_manager.query(db_hash, question.strip())
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        logger.error(f"Query failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))

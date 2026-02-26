@@ -71,7 +71,22 @@ class OllamaClient:
             stream=stream,
             client=self._client,
         )
-
+    
+    def generate(self, prompt: str) -> str:
+        """Genera risposta LLM da prompt."""
+        logger.debug(f"Generating response (prompt length: {len(prompt)})")
+        try:
+            response = self._client.generate(
+                model=self._chat_model,  # ← era _embedding_model, corretto!
+                prompt=prompt,
+                stream=False,
+            )
+            answer = response["response"]
+            logger.debug(f"Generated {len(answer)} chars")
+            return answer
+        except Exception as e:
+            logger.error(f"Generation failed: {e}")
+            raise
 
 @lru_cache()
 def get_ollama_client() -> OllamaClient:
