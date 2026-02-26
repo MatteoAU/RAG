@@ -61,6 +61,12 @@ class DocumentDeleteResponse(BaseModel):
     file_id: str
     message: str
 
+class ZipUploadResponse(BaseModel):
+    success: bool
+    files_processed: int
+    db_hash: str
+    files: List[DocumentUploadResponse]
+    
 # ─── QUERY ───────────────────────────────────────────────
 
 class SourceInfo(BaseModel):

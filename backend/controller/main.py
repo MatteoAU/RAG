@@ -13,7 +13,7 @@ from manager.query_manager import QueryManager
 from controller.schemas import (
     TokenRequest, TokenResponse,
     CollectionCreateResponse, CollectionListResponse, CollectionDeleteResponse,
-    DocumentUploadResponse, DocumentListResponse, DocumentDeleteResponse,
+    DocumentUploadResponse, DocumentListResponse, DocumentDeleteResponse,ZipUploadResponse,
     QueryResponse,
 )
 
@@ -120,7 +120,7 @@ async def upload_document(
     content = await file.read()
     return await document_manager.upload_file(content, file.filename, db_hash)
 
-@app.post("/upload-zip/", response_model=DocumentUploadResponse)
+@app.post("/upload-zip/", response_model=ZipUploadResponse)
 async def upload_zip(
     db_hash: str = Form(...),
     file: UploadFile = File(...),
