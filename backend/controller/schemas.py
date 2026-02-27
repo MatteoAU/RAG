@@ -79,3 +79,19 @@ class QueryResponse(BaseModel):
     source: Optional[SourceInfo] = None
     db_hash: str
     question: str
+    session_id: Optional[str] = None 
+
+# ─── SESSION ─────────────────────────────────────────────
+
+class SessionCreateResponse(BaseModel):
+    session_id: str
+    db_hash: str
+
+class SessionInfo(BaseModel):
+    session_id: str
+    db_hash: str
+    messages: int
+
+class SessionListResponse(BaseModel):
+    sessions: List[SessionInfo]
+    total: int

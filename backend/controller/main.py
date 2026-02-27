@@ -10,11 +10,12 @@ from utils.logger.security_logger import log_security_event, SecurityEventType
 from manager.collection_manager import CollectionManager
 from manager.document_manager import DocumentManager
 from manager.query_manager import QueryManager
+from manager.session_manager import SessionManager
 from controller.schemas import (
     TokenRequest, TokenResponse,
     CollectionCreateResponse, CollectionListResponse, CollectionDeleteResponse,
     DocumentUploadResponse, DocumentListResponse, DocumentDeleteResponse,ZipUploadResponse,
-    QueryResponse,
+    QueryResponse,SessionCreateResponse, SessionListResponse
 )
 
 settings = get_settings()
@@ -23,6 +24,7 @@ security = HTTPBearer()
 manager = CollectionManager()
 document_manager = DocumentManager()
 query_manager = QueryManager()
+session_manager = SessionManager()
 
 app = FastAPI(
     title=settings.app_name,
@@ -158,15 +160,65 @@ async def update_document(
 async def query_collection(
     db_hash: str = Form(...),
     question: str = Form(...),
+    session_id: Optional[str] = Form(None),  # ← opzionale
     token: dict = Depends(verify_token),
 ):
     if not question.strip():
         raise HTTPException(status_code=400, detail="question required")
 
+    # Recupera o crea sessione
+    history = []
+    if session_id:
+        session = session_manager.get_session(session_id)
+        if not session:
+            raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
+        history = session["history"]
+    else:
+        # Crea sessione automaticamente
+        session_id = session_manager.create_session(db_hash)
+
     try:
-        result = await query_manager.query(db_hash, question.strip())
+        result = await query_manager.query(
+            db_hash=db_hash,
+            question=question.strip(),
+            session_id=session_id,
+            history=history,
+        )
+        # Salva Q/A nella history
+        session_manager.add_to_history(session_id, question.strip(), result["answer"])
         return result
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         logger.error(f"Query failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/session/", response_model=SessionCreateResponse)
+async def create_session(
+    db_hash: str = Form(...),
+    token: dict = Depends(verify_token),
+):
+    session_id = session_manager.create_session(db_hash)
+    return {"session_id": session_id, "db_hash": db_hash}
+
+@app.get("/sessions/", response_model=SessionListResponse)
+async def list_sessions(
+    db_hash: Optional[str] = None,  # ← parametro query opzionale
+    token: dict = Depends(verify_token),
+):
+    sessions = session_manager.list_sessions(db_hash=db_hash)
+    return {"sessions": sessions, "total": len(sessions)}
+
+@app.post("/session/reset/")
+async def reset_session(
+    session_id: str = Form(...),
+    token: dict = Depends(verify_token),
+):
+    """Chiamato alla chiusura della chat → elimina sessione."""
+    session_manager.delete_session(session_id)
+    return {"success": True, "message": "Session reset"}
+
+@app.delete("/session/{session_id}")
+async def delete_session(session_id: str, token: dict = Depends(verify_token)):
+    session_manager.delete_session(session_id)
+    return {"success": True, "session_id": session_id}

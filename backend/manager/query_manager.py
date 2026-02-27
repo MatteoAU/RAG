@@ -1,5 +1,5 @@
 import re
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from utils.logger.app_logger import get_logger
 from model.ollama_client import get_ollama_client
 from model.qdrant_client import get_qdrant_client
@@ -7,6 +7,7 @@ from model.qdrant_client import get_qdrant_client
 logger = get_logger()
 TOP_K = 5
 CONTEXT_MAX = 3000
+
 
 class QueryManager:
 
@@ -21,16 +22,30 @@ class QueryManager:
                 return col.name
         raise ValueError(f"Nessuna collection trovata con db_hash: {db_hash}")
 
-    def _build_prompt(self, query: str, context_chunks: List[Dict]) -> str:
+    def _build_history_context(self, history: List[Dict]) -> str:
+        """Converte history in testo da aggiungere al prompt."""
+        if not history:
+            return ""
+        lines = []
+        for msg in history:
+            role = "Utente" if msg["role"] == "user" else "Assistente"
+            lines.append(f"{role}: {msg['content']}")
+        return "\n".join(lines)
+
+    def _build_prompt(self, query: str, context_chunks: List[Dict], history: List[Dict]) -> str:
         context = "\n\n---\n\n".join([
             f"[FILE: {c['payload'].get('filename', 'unknown')}]\n{c['payload'].get('text', '')}"
             for c in context_chunks
         ])
 
-        return f"""Sei un assistente esperto. Rispondi alla domanda basandoti SOLO sul contesto fornito.
-Nell'ultima riga scrivi ESATTAMENTE così (nient'altro):
-SOURCE: <nome_file>
+        history_text = self._build_history_context(history)
+        history_section = f"\nSTORICO CONVERSAZIONE:\n{history_text}\n" if history_text else ""
 
+        return f"""Sei un assistente esperto. Rispondi alla domanda basandoti SOLO sul contesto fornito.
+Tieni conto dello storico della conversazione per dare risposte coerenti.
+L'ultima riga della risposta deve essere ESATTAMENTE in questo formato:
+SOURCE: nome_file.estensione
+{history_section}
 CONTESTO:
 {context[:CONTEXT_MAX]}
 
@@ -39,8 +54,14 @@ DOMANDA:
 
 RISPOSTA:"""
 
-    async def query(self, db_hash: str, question: str) -> Dict[str, Any]:
-        logger.info(f"Query su '{db_hash}': {question[:80]}...")
+    async def query(
+        self,
+        db_hash: str,
+        question: str,
+        session_id: Optional[str] = None,
+        history: Optional[List[Dict]] = None,
+    ) -> Dict[str, Any]:
+        logger.info(f"Query su '{db_hash}' [session: {session_id}]: {question[:80]}...")
 
         collection_name = self._resolve_collection_name(db_hash)
         question_embedding = self.ollama.embed([question])[0]
@@ -58,6 +79,7 @@ RISPOSTA:"""
                 "source": None,
                 "db_hash": db_hash,
                 "question": question,
+                "session_id": session_id,
             }
 
         context_chunks = [
@@ -65,13 +87,12 @@ RISPOSTA:"""
             for r in search_results
         ]
 
-        logger.info(f"Found {len(context_chunks)} relevant chunks (top score: {context_chunks[0]['score']})")
+        logger.info(f"Found {len(context_chunks)} chunks (top score: {context_chunks[0]['score']})")
 
-        prompt = self._build_prompt(question, context_chunks)
+        prompt = self._build_prompt(question, context_chunks, history or [])
         answer = self.ollama.generate(prompt)
-        logger.info(f"RAW TAIL: {repr(answer[-400:])}")
 
-        # Parsing SOURCE case-insensitive (cattura SOURCE: e "informazione principale:")
+        # Parsing SOURCE
         source_filename = "unknown"
         answer_text = answer
 
@@ -88,13 +109,9 @@ RISPOSTA:"""
                 answer,
                 flags=re.IGNORECASE
             ).strip()
-            logger.debug(f"Parsed source: '{source_filename}'")
         else:
-            # Fallback: chunk con score più alto
-            logger.warning("SOURCE non trovato nella risposta LLM → uso top chunk")
-            best = context_chunks[0]
-            source_filename = best["payload"].get("filename", "unknown")
-            answer_text = answer
+            logger.warning("SOURCE non trovato → uso top chunk")
+            source_filename = context_chunks[0]["payload"].get("filename", "unknown")
 
         source_data = next(
             (
@@ -116,4 +133,5 @@ RISPOSTA:"""
             "source": source_data,
             "db_hash": db_hash,
             "question": question,
+            "session_id": session_id,
         }
