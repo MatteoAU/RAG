@@ -25,7 +25,7 @@ class CollectionInfo(BaseModel):
     db_hash: str
     full_name: str
     display_name: str
-    vectors_count: int
+    # vectors_count: int
     points_count: int
 
 class CollectionListResponse(BaseModel):

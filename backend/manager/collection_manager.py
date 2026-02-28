@@ -1,4 +1,5 @@
 import secrets
+import httpx
 from typing import List, Dict, Any
 from qdrant_client import QdrantClient
 from qdrant_client.http.models import Distance, VectorParams
@@ -48,25 +49,33 @@ class CollectionManager:
         }
 
     def list_collections(self) -> List[Dict[str, Any]]:
-        """Lista collections con db_hash parsato."""
         try:
+            qdrant_url = f"http://{self.qdrant._client._host}:{self.qdrant._client._port}"            
             response = self.qdrant.get_collections()
             result = []
             
             for col in response.collections:
                 name = col.name
-                
-                # Estrai db_hash
                 db_hash = name[:16] if len(name) >= 16 and '_' in name else "unknown"
                 display_name = name.split('_', 1)[1] if '_' in name else name
-                
+
+                vectors_count = 0
+                points_count = 0
+                try:
+                    r = httpx.get(f"{qdrant_url}/collections/{name}")
+                    if r.status_code == 200:
+                        info = r.json().get("result", {})
+                        # vectors_count = info.get("vectors_count", 0) or 0
+                        points_count = info.get("points_count", 0) or 0
+                except Exception as ex:
+                    logger.error(f"HTTP call failed for {name}: {ex}")
+
                 result.append({
                     "db_hash": db_hash,
                     "full_name": name,
                     "display_name": display_name,
-                    # Usa solo attributi che esistono in CollectionDescription
-                    "vectors_count": getattr(col, 'vectors_count', 0),
-                    "points_count": getattr(col, 'points_count', 0),
+                    # "vectors_count": vectors_count,
+                    "points_count": points_count,
                 })
             
             logger.info(f"Listed {len(result)} collections")

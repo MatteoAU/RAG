@@ -78,12 +78,12 @@ export default function CollectionsPage() {
                     </div>
                     <div className="stat-label">Total Points</div>
                 </div>
-                <div className="stat-card">
+                {/* <div className="stat-card">
                     <div className="stat-value">
                         {collections.reduce((a, c) => a + (c.vectors_count || 0), 0)}
                     </div>
                     <div className="stat-label">Total Vectors</div>
-                </div>
+                </div> */}
             </div>
 
             <div className="page-toolbar">
@@ -110,7 +110,7 @@ export default function CollectionsPage() {
                                 <th>Name</th>
                                 <th>DB Hash</th>
                                 <th>Points</th>
-                                <th>Vectors</th>
+                                {/* <th>Vectors</th> */}
                                 <th>Actions</th>
                             </tr>
                         </thead>
@@ -122,7 +122,7 @@ export default function CollectionsPage() {
                                         <span className="hash-badge">{col.db_hash}</span>
                                     </td>
                                     <td>{col.points_count || 0}</td>
-                                    <td>{col.vectors_count || 0}</td>
+                                    {/* <td>{col.vectors_count || 0}</td> */}
                                     <td>
                                         <div className="actions-cell">
                                             <button
