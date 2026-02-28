@@ -66,12 +66,12 @@ RISPOSTA:"""
         collection_name = self._resolve_collection_name(db_hash)
         question_embedding = self.ollama.embed([question])[0]
 
-        search_results = self.qdrant.search(
+        search_results = self.qdrant.query_points(
             collection_name=collection_name,
-            query_vector=question_embedding,
+            query=question_embedding,
             limit=TOP_K,
             with_payload=True,
-        )
+        ).points 
 
         if not search_results:
             return {

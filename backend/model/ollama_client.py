@@ -1,5 +1,5 @@
 from functools import lru_cache
-from typing import List
+from typing import Any, Dict, List
 import ollama
 from ollama import Client
 from utils.config.settings import get_settings
@@ -86,6 +86,28 @@ class OllamaClient:
             return answer
         except Exception as e:
             logger.error(f"Generation failed: {e}")
+            raise
+
+    def warmup(self, model_name: str) -> Dict[str, Any]:
+        """Carica il modello in RAM con keep_alive=-1."""
+        try:
+            # Chat models → usa chat()
+            # Embedding models → usa embeddings()
+            if model_name == self._embedding_model:
+                self._client.embeddings(
+                    model=model_name,
+                    prompt="warmup",  # ← testo dummy
+                    keep_alive=-1
+                )
+            else:
+                self._client.chat(
+                    model=model_name,
+                    messages=[],
+                    keep_alive=-1
+                )
+            return {"success": True, "model": model_name}
+        except Exception as e:
+            logger.error(f"Ollama warmup failed: {e}")
             raise
 
 @lru_cache()

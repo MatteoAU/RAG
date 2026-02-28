@@ -1,5 +1,6 @@
 from typing import Optional
 from datetime import datetime, timedelta
+from fastapi.responses import JSONResponse
 import jwt
 from fastapi import Depends, HTTPException, Request, FastAPI, Form, UploadFile, File
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -11,10 +12,11 @@ from manager.collection_manager import CollectionManager
 from manager.document_manager import DocumentManager
 from manager.query_manager import QueryManager
 from manager.session_manager import SessionManager
+from manager.warmup_manager import WarmupManager
 from controller.schemas import (
     TokenRequest, TokenResponse,
     CollectionCreateResponse, CollectionListResponse, CollectionDeleteResponse,
-    DocumentUploadResponse, DocumentListResponse, DocumentDeleteResponse,ZipUploadResponse,
+    DocumentUploadResponse, DocumentListResponse, DocumentDeleteResponse, WarmupResponse, WarmupStatusResponse,ZipUploadResponse,
     QueryResponse,SessionCreateResponse, SessionListResponse
 )
 
@@ -25,6 +27,11 @@ manager = CollectionManager()
 document_manager = DocumentManager()
 query_manager = QueryManager()
 session_manager = SessionManager()
+warmup_manager = WarmupManager(
+    ollama_client=manager.ollama,
+    qdrant_client=manager.qdrant,
+    settings=settings,
+)
 
 app = FastAPI(
     title=settings.app_name,
@@ -222,3 +229,23 @@ async def reset_session(
 async def delete_session(session_id: str, token: dict = Depends(verify_token)):
     session_manager.delete_session(session_id)
     return {"success": True, "session_id": session_id}
+
+@app.post("/warmup/", response_model=WarmupResponse)
+async def warmup(token: dict = Depends(verify_token)):
+    result = warmup_manager.warmup()
+    status_code = 200 if result["is_warm"] else 207
+    return JSONResponse(status_code=status_code, content=result)
+
+@app.get("/warmup/status/", response_model=WarmupStatusResponse)
+async def warmup_status(token: dict = Depends(verify_token)):
+    return {"is_warm": warmup_manager.is_warm()}
+
+
+@app.on_event("startup")
+async def startup_event():
+    logger.info("🔥 System startup — warming up...")
+    result = warmup_manager.warmup()
+    if result["is_warm"]:
+        logger.info("✅ System fully warm and ready")
+    else:
+        logger.warning(f"⚠️ Partial warmup: {result['models']}")

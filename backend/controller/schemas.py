@@ -95,3 +95,26 @@ class SessionInfo(BaseModel):
 class SessionListResponse(BaseModel):
     sessions: List[SessionInfo]
     total: int
+
+# ── Warmup ──────────────────────────────────────────
+
+class ModelWarmupResult(BaseModel):
+    model: str
+    status: str  # "warm" | "failed"
+    error: Optional[str] = None
+
+class QdrantWarmupResult(BaseModel):
+    status: str  # "reachable" | "failed"
+    error: Optional[str] = None
+
+class WarmupModelsResult(BaseModel):
+    llm: ModelWarmupResult
+    embedding: ModelWarmupResult
+    qdrant: QdrantWarmupResult
+
+class WarmupResponse(BaseModel):
+    is_warm: bool
+    models: WarmupModelsResult
+
+class WarmupStatusResponse(BaseModel):
+    is_warm: bool
