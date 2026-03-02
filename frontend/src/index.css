@@ -328,6 +328,30 @@ body::after {
   50% { opacity: 0.4; }
 }
 
+.sidebar-warmup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  color: var(--neon-orange);
+  animation: warmupGlow 1.5s ease-in-out infinite;
+}
+
+@keyframes warmupGlow {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+
+.warmup-icon {
+  font-size: 1rem;
+}
+
+.warmup-icon.spinning {
+  animation: spin 1.5s linear infinite;
+}
+
 .logout-btn {
   display: flex;
   align-items: center;
@@ -1123,6 +1147,18 @@ body::after {
 
 .message-source .source-score {
   color: var(--neon-green);
+}
+
+.streaming-cursor {
+  display: inline-block;
+  color: var(--neon-cyan);
+  animation: blink 0.7s infinite;
+  margin-left: 2px;
+}
+
+@keyframes blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
 }
 
 .typing-indicator {

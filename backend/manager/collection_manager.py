@@ -102,7 +102,11 @@ class CollectionManager:
             
             self.qdrant.delete_collection(target)
             logger.info(f"Deleted '{target}'")
-            
+
+            # Invalida la cache del QueryManager (import lazy per evitare circular import)
+            from manager.query_manager import QueryManager
+            QueryManager.invalidate_cache(db_hash)
+
             return {
                 "success": True,
                 "db_hash": db_hash,

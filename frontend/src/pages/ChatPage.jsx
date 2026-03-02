@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import {
     listCollections,
-    queryCollection,
+    queryCollectionStream,
     createSession,
     listSessions,
     resetSession,
@@ -111,33 +111,78 @@ export default function ChatPage() {
         setInput('');
         setSending(true);
 
-        try {
-            const res = await queryCollection(selectedDb, question, currentSessionId || undefined);
-            const { answer, source, session_id } = res.data;
+        // Aggiungi messaggio assistant vuoto per lo streaming
+        const assistantMsgIndex = messages.length + 1;
+        setMessages((prev) => [
+            ...prev,
+            { role: 'assistant', content: '', source: null, streaming: true },
+        ]);
 
-            if (!currentSessionId && session_id) {
-                setCurrentSessionId(session_id);
-                fetchSessions();
+        let streamedContent = '';
+
+        await queryCollectionStream(
+            selectedDb,
+            question,
+            currentSessionId || undefined,
+            // onToken: aggiorna il messaggio in tempo reale
+            (token) => {
+                streamedContent += token;
+                setMessages((prev) => {
+                    const updated = [...prev];
+                    const lastIdx = updated.length - 1;
+                    if (updated[lastIdx]?.role === 'assistant') {
+                        updated[lastIdx] = {
+                            ...updated[lastIdx],
+                            content: streamedContent,
+                        };
+                    }
+                    return updated;
+                });
+            },
+            // onDone: finalizza con source e session_id
+            (data) => {
+                const { source, session_id } = data;
+
+                if (!currentSessionId && session_id) {
+                    setCurrentSessionId(session_id);
+                    fetchSessions();
+                }
+
+                setMessages((prev) => {
+                    const updated = [...prev];
+                    const lastIdx = updated.length - 1;
+                    if (updated[lastIdx]?.role === 'assistant') {
+                        updated[lastIdx] = {
+                            ...updated[lastIdx],
+                            source: source,
+                            streaming: false,
+                        };
+                    }
+                    return updated;
+                });
+
+                setSending(false);
+                inputRef.current?.focus();
+            },
+            // onError
+            (err) => {
+                toast.error(err.message || 'Errore nella query');
+                setMessages((prev) => {
+                    const updated = [...prev];
+                    const lastIdx = updated.length - 1;
+                    if (updated[lastIdx]?.role === 'assistant') {
+                        updated[lastIdx] = {
+                            role: 'assistant',
+                            content: '⚠ Errore nel processamento della domanda.',
+                            streaming: false,
+                        };
+                    }
+                    return updated;
+                });
+                setSending(false);
+                inputRef.current?.focus();
             }
-
-            setMessages((prev) => [
-                ...prev,
-                {
-                    role: 'assistant',
-                    content: answer,
-                    source: source,
-                },
-            ]);
-        } catch (err) {
-            toast.error(err.response?.data?.detail || 'Errore nella query');
-            setMessages((prev) => [
-                ...prev,
-                { role: 'assistant', content: '⚠ Errore nel processamento della domanda.' },
-            ]);
-        } finally {
-            setSending(false);
-            inputRef.current?.focus();
-        }
+        );
     };
 
     const handleKeyDown = (e) => {
@@ -237,7 +282,8 @@ export default function ChatPage() {
                 {messages.map((msg, i) => (
                     <div key={i} className={`message ${msg.role}`}>
                         <ReactMarkdown>{msg.content}</ReactMarkdown>
-                        {msg.source && msg.source.filename && (
+                        {msg.streaming && <span className="streaming-cursor">▊</span>}
+                        {msg.source && msg.source.filename && !msg.streaming && (
                             <div className="message-source">
                                 <span>📎</span>
                                 <span className="source-file">{msg.source.filename}</span>
@@ -251,7 +297,7 @@ export default function ChatPage() {
                     </div>
                 ))}
 
-                {sending && (
+                {sending && messages[messages.length - 1]?.content === '' && (
                     <div className="typing-indicator">
                         <span className="typing-dot" />
                         <span className="typing-dot" />

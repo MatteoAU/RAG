@@ -1,6 +1,6 @@
 from typing import Optional
 from datetime import datetime, timedelta
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 import jwt
 from fastapi import Depends, HTTPException, Request, FastAPI, Form, UploadFile, File
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -200,6 +200,56 @@ async def query_collection(
         logger.error(f"Query failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+@app.post("/query/stream/")
+async def query_collection_stream(
+    db_hash: str = Form(...),
+    question: str = Form(...),
+    session_id: Optional[str] = Form(None),
+    token: dict = Depends(verify_token),
+):
+    """Endpoint streaming per query RAG. Restituisce token per token."""
+    if not question.strip():
+        raise HTTPException(status_code=400, detail="question required")
+
+    # Recupera o crea sessione
+    history = []
+    if session_id:
+        session = session_manager.get_session(session_id)
+        if not session:
+            raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
+        history = session["history"]
+    else:
+        session_id = session_manager.create_session(db_hash)
+
+    def generate():
+        full_answer = ""
+        for chunk in query_manager.query_stream(
+            db_hash=db_hash,
+            question=question.strip(),
+            session_id=session_id,
+            history=history,
+        ):
+            # Accumula per salvare nella history
+            import json
+            data = json.loads(chunk)
+            if data.get("type") == "token":
+                full_answer += data.get("content", "")
+            yield f"data: {chunk}\n\n"
+
+        # Salva nella history dopo lo streaming completo
+        if full_answer:
+            session_manager.add_to_history(session_id, question.strip(), full_answer)
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Session-Id": session_id,
+        }
+    )
+
 @app.post("/session/", response_model=SessionCreateResponse)
 async def create_session(
     db_hash: str = Form(...),
@@ -240,6 +290,49 @@ async def warmup(token: dict = Depends(verify_token)):
 async def warmup_status(token: dict = Depends(verify_token)):
     return {"is_warm": warmup_manager.is_warm()}
 
+# @app.get("/debug/collection/{db_hash}")
+# async def debug_collection(db_hash: str, token: dict = Depends(verify_token)):
+#     """Debug endpoint per ispezionare i contenuti di una collection."""
+#     try:
+#         # Trova collection
+#         cols = manager.qdrant.get_collections()
+#         collection_name = None
+#         for col in cols.collections:
+#             if col.name.startswith(db_hash):
+#                 collection_name = col.name
+#                 break
+
+#         if not collection_name:
+#             return {"error": f"Collection {db_hash} not found"}
+
+#         # Scroll primi 10 punti
+#         results, _ = manager.qdrant.scroll(
+#             collection_name=collection_name,
+#             limit=10,
+#             with_payload=True,
+#             with_vectors=False,
+#         )
+
+#         points_preview = []
+#         for point in results:
+#             payload = point.payload or {}
+#             points_preview.append({
+#                 "id": str(point.id),
+#                 "filename": payload.get("filename", "MISSING"),
+#                 "file_id": payload.get("file_id", "MISSING"),
+#                 "chunk_index": payload.get("chunk_index", "MISSING"),
+#                 "text_preview": (payload.get("text", "")[:200] + "...") if payload.get("text") else "EMPTY",
+#                 "payload_keys": list(payload.keys()),
+#             })
+
+#         return {
+#             "collection_name": collection_name,
+#             "total_points_sampled": len(points_preview),
+#             "points": points_preview,
+#         }
+#     except Exception as e:
+#         logger.error(f"Debug failed: {e}")
+#         return {"error": str(e)}
 
 @app.on_event("startup")
 async def startup_event():

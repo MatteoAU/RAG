@@ -1,5 +1,5 @@
 from functools import lru_cache
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Generator
 import ollama
 from ollama import Client
 from utils.config.settings import get_settings
@@ -77,7 +77,7 @@ class OllamaClient:
         logger.debug(f"Generating response (prompt length: {len(prompt)})")
         try:
             response = self._client.generate(
-                model=self._chat_model,  # ← era _embedding_model, corretto!
+                model=self._chat_model,
                 prompt=prompt,
                 stream=False,
             )
@@ -88,26 +88,55 @@ class OllamaClient:
             logger.error(f"Generation failed: {e}")
             raise
 
-    def warmup(self, model_name: str) -> Dict[str, Any]:
-        """Carica il modello in RAM con keep_alive=-1."""
+    def generate_stream(self, prompt: str) -> Generator[str, None, None]:
+        """Genera risposta LLM in streaming (token per token)."""
+        logger.debug(f"Streaming response (prompt length: {len(prompt)})")
         try:
-            # Chat models → usa chat()
-            # Embedding models → usa embeddings()
+            for chunk in self._client.generate(
+                model=self._chat_model,
+                prompt=prompt,
+                stream=True,
+            ):
+                if chunk.get("response"):
+                    yield chunk["response"]
+        except Exception as e:
+            logger.error(f"Stream generation failed: {e}")
+            raise
+
+    def warmup(self, model_name: str) -> Dict[str, Any]:
+        """
+        Carica il modello in RAM con keep_alive=-1 ed esegue un'inferenza reale.
+
+        - Per embedding model: genera embedding di un testo di test
+        - Per chat model: usa generate() con un prompt breve (coerente con query)
+
+        Questo garantisce che tutti i path di esecuzione siano "riscaldati".
+        """
+        import time
+        start = time.time()
+
+        try:
             if model_name == self._embedding_model:
+                # Embedding model: genera embedding reale
                 self._client.embeddings(
                     model=model_name,
-                    prompt="warmup",  # ← testo dummy
+                    prompt="This is a warmup test for the embedding model.",
                     keep_alive=-1
                 )
             else:
-                self._client.chat(
+                # Chat model: usa generate() per coerenza con QueryManager
+                # che usa self.ollama.generate(prompt) per le risposte
+                self._client.generate(
                     model=model_name,
-                    messages=[],
+                    prompt="Hello, this is a warmup test. Reply with: OK",
                     keep_alive=-1
                 )
-            return {"success": True, "model": model_name}
+
+            elapsed = time.time() - start
+            logger.info(f"Warmup {model_name} completed in {elapsed:.2f}s")
+            return {"success": True, "model": model_name, "time_seconds": round(elapsed, 2)}
         except Exception as e:
-            logger.error(f"Ollama warmup failed: {e}")
+            logger.error(f"Ollama warmup failed for {model_name}: {e}")
             raise
 
 @lru_cache()

@@ -7,10 +7,11 @@ import {
     HiOutlineDocumentText,
     HiOutlineChatBubbleLeftRight,
     HiOutlineArrowRightOnRectangle,
+    HiOutlineCpuChip,
 } from 'react-icons/hi2';
 
 export default function Sidebar() {
-    const { logout } = useAuth();
+    const { logout, isWarming } = useAuth();
     const navigate = useNavigate();
     const [health, setHealth] = useState(null);
 
@@ -65,6 +66,12 @@ export default function Sidebar() {
                     />
                     <span>{health === true ? 'SYSTEM ONLINE' : health === false ? 'SYSTEM OFFLINE' : 'CHECKING...'}</span>
                 </div>
+                {isWarming && (
+                    <div className="sidebar-warmup">
+                        <HiOutlineCpuChip className="warmup-icon spinning" />
+                        <span>LLM WARMING UP...</span>
+                    </div>
+                )}
                 <button className="logout-btn" onClick={handleLogout}>
                     <span className="sidebar-link-icon">
                         <HiOutlineArrowRightOnRectangle />
