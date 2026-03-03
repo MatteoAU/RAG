@@ -115,9 +115,6 @@ export const queryCollectionStream = async (dbHash, question, sessionId, onToken
       throw new Error(error.detail || 'Stream failed');
     }
 
-    // Get session_id from header
-    const newSessionId = response.headers.get('X-Session-Id');
-
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -137,7 +134,7 @@ export const queryCollectionStream = async (dbHash, question, sessionId, onToken
             if (data.type === 'token') {
               onToken(data.content);
             } else if (data.type === 'done') {
-              onDone({ ...data, session_id: newSessionId });
+              onDone(data);
             } else if (data.type === 'error') {
               onError(new Error(data.message));
             }
