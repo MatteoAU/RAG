@@ -91,10 +91,23 @@ class SessionInfo(BaseModel):
     session_id: str
     db_hash: str
     messages: int
+    created_at: Optional[str] = None
 
 class SessionListResponse(BaseModel):
     sessions: List[SessionInfo]
     total: int
+
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+    created_at: Optional[str] = None
+
+class SessionDetailResponse(BaseModel):
+    session_id: str
+    db_hash: str
+    messages: List[ChatMessage]
+    total_messages: int
+    created_at: Optional[str] = None
 
 # ── Warmup ──────────────────────────────────────────
 

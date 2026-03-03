@@ -6,6 +6,7 @@ import LoginPage from './pages/LoginPage';
 import CollectionsPage from './pages/CollectionsPage';
 import DocumentsPage from './pages/DocumentsPage';
 import ChatPage from './pages/ChatPage';
+import HistoryPage from './pages/HistoryPage';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
@@ -57,6 +58,16 @@ function AppRoutes() {
           <ProtectedRoute>
             <AppLayout>
               <ChatPage />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/history"
+        element={
+          <ProtectedRoute>
+            <AppLayout>
+              <HistoryPage />
             </AppLayout>
           </ProtectedRoute>
         }

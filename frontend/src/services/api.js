@@ -168,6 +168,9 @@ export const resetSession = (sessionId) => {
   return api.post('/session/reset/', formData);
 };
 
+export const getSession = (sessionId) =>
+  api.get(`/session/${sessionId}`);
+
 export const deleteSession = (sessionId) =>
   api.delete(`/session/${sessionId}`);
 

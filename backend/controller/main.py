@@ -11,13 +11,13 @@ from utils.logger.security_logger import log_security_event, SecurityEventType
 from manager.collection_manager import CollectionManager
 from manager.document_manager import DocumentManager
 from manager.query_manager import QueryManager
-from manager.session_manager import SessionManager
+from manager.session_manager import SessionManager, MAX_HISTORY
 from manager.warmup_manager import WarmupManager
 from controller.schemas import (
     TokenRequest, TokenResponse,
     CollectionCreateResponse, CollectionListResponse, CollectionDeleteResponse,
     DocumentUploadResponse, DocumentListResponse, DocumentDeleteResponse, WarmupResponse, WarmupStatusResponse,ZipUploadResponse,
-    QueryResponse,SessionCreateResponse, SessionListResponse
+    QueryResponse,SessionCreateResponse, SessionListResponse, SessionDetailResponse
 )
 
 settings = get_settings()
@@ -179,7 +179,9 @@ async def query_collection(
         session = session_manager.get_session(session_id)
         if not session:
             raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
-        history = session["history"]
+        # Ultimi MAX_HISTORY scambi (role+content) per contesto LLM
+        raw = session["history"][-(MAX_HISTORY * 2):]
+        history = [{"role": m["role"], "content": m["content"]} for m in raw]
     else:
         # Crea sessione automaticamente
         session_id = session_manager.create_session(db_hash)
@@ -217,7 +219,9 @@ async def query_collection_stream(
         session = session_manager.get_session(session_id)
         if not session:
             raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
-        history = session["history"]
+        # Ultimi MAX_HISTORY scambi (role+content) per contesto LLM
+        raw = session["history"][-(MAX_HISTORY * 2):]
+        history = [{"role": m["role"], "content": m["content"]} for m in raw]
     else:
         session_id = session_manager.create_session(db_hash)
 
@@ -265,6 +269,19 @@ async def list_sessions(
 ):
     sessions = session_manager.list_sessions(db_hash=db_hash)
     return {"sessions": sessions, "total": len(sessions)}
+
+@app.get("/session/{session_id}", response_model=SessionDetailResponse)
+async def get_session(session_id: str, token: dict = Depends(verify_token)):
+    session = session_manager.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
+    return {
+        "session_id": session_id,
+        "db_hash": session["db_hash"],
+        "messages": session["history"],
+        "total_messages": len(session["history"]),
+        "created_at": session.get("created_at"),
+    }
 
 @app.post("/session/reset/")
 async def reset_session(
@@ -336,9 +353,13 @@ async def warmup_status(token: dict = Depends(verify_token)):
 
 @app.on_event("startup")
 async def startup_event():
-    logger.info("🔥 System startup — warming up...")
-    result = warmup_manager.warmup()
-    if result["is_warm"]:
-        logger.info("✅ System fully warm and ready")
-    else:
-        logger.warning(f"⚠️ Partial warmup: {result['models']}")
+    import asyncio
+    async def _background_warmup():
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(None, warmup_manager.warmup)
+        if result["is_warm"]:
+            logger.info("✅ System fully warm and ready")
+        else:
+            logger.warning(f"⚠️ Partial warmup: {result['models']}")
+    logger.info("🔥 System startup — warming up in background...")
+    asyncio.create_task(_background_warmup())

@@ -10,10 +10,15 @@ class WarmupManager:
         self.ollama = ollama_client
         self.qdrant = qdrant_client
         self.settings = settings
-        self._is_warm = False  # ← stato interno
+        self._is_warm = False
+        self._cached_result: Dict[str, Any] = {}
 
     def warmup(self) -> Dict[str, Any]:
-        """Esegue warmup completo: LLM + embedding model."""
+        """Esegue warmup completo: LLM + embedding model.
+        Se già warm, restituisce il risultato cached senza chiamare Ollama."""
+        if self._is_warm:
+            return self._cached_result
+
         results = {}
 
         # Warm up LLM
@@ -44,11 +49,8 @@ class WarmupManager:
             logger.error(f"Qdrant ping failed: {e}")
 
         self._is_warm = all(v.get("status") in ("warm", "reachable") for v in results.values())
-
-        return {
-            "is_warm": self._is_warm,
-            "models": results
-        }
+        self._cached_result = {"is_warm": self._is_warm, "models": results}
+        return self._cached_result
 
 
     def is_warm(self) -> bool:

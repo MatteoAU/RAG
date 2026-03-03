@@ -6,6 +6,7 @@ import {
     HiOutlineCircleStack,
     HiOutlineDocumentText,
     HiOutlineChatBubbleLeftRight,
+    HiOutlineClock,
     HiOutlineArrowRightOnRectangle,
     HiOutlineCpuChip,
 } from 'react-icons/hi2';
@@ -35,6 +36,7 @@ export default function Sidebar() {
         { to: '/collections', icon: <HiOutlineCircleStack />, label: 'Collections' },
         { to: '/documents', icon: <HiOutlineDocumentText />, label: 'Documents' },
         { to: '/chat', icon: <HiOutlineChatBubbleLeftRight />, label: 'Chat' },
+        { to: '/history', icon: <HiOutlineClock />, label: 'History' },
     ];
 
     return (

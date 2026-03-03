@@ -4,6 +4,7 @@ import {
     queryCollectionStream,
     createSession,
     listSessions,
+    getSession,
     resetSession,
     deleteSession,
 } from '../services/api';
@@ -244,9 +245,21 @@ export default function ChatPage() {
                             key={s.session_id}
                             className={`session-info ${s.session_id === currentSessionId ? 'text-cyan' : ''}`}
                             style={{ cursor: 'pointer', position: 'relative' }}
-                            onClick={() => {
+                            onClick={async () => {
                                 setCurrentSessionId(s.session_id);
-                                setMessages([]);
+                                try {
+                                    const res = await getSession(s.session_id);
+                                    setMessages(
+                                        res.data.messages.map((m) => ({
+                                            role: m.role,
+                                            content: m.content,
+                                            source: null,
+                                            streaming: false,
+                                        }))
+                                    );
+                                } catch {
+                                    setMessages([]);
+                                }
                             }}
                         >
                             <span className="dot" />

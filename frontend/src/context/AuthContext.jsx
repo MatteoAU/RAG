@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { login as apiLogin, warmup as apiWarmup } from '../services/api';
 
 const AuthContext = createContext(null);
@@ -45,12 +45,6 @@ export function AuthProvider({ children }) {
         }
     };
 
-    // Warmup anche quando l'utente ricarica la pagina (già autenticato)
-    useEffect(() => {
-        if (isAuthenticated) {
-            triggerWarmup();
-        }
-    }, []);
 
     const logout = () => {
         localStorage.removeItem('rag_token');
